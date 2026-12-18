@@ -1,0 +1,65 @@
+name: Tor Exit Node Watch
+description: Run the Tor Exit Nodes Scraper Apify Actor and save changed exit rows plus a plain-text digest for new, removed or watched Tor exit nodes.
+author: benthepythondev
+branding:
+  icon: shield
+  color: red
+inputs:
+  apify_token:
+    description: Apify API token with permission to run Actors.
+    required: true
+  max_results:
+    description: Maximum exit-node rows returned by the Actor (1 to 1000). The Tor Project list had 1350 addresses on 18 December 2026.
+    required: false
+    default: '100'
+  cidr_filter:
+    description: Optional comma-separated IPv4 CIDRs or prefixes, such as "185.220.101.0/24, 171.25.193." applied locally after the Actor returns.
+    required: false
+    default: ''
+  watch_ips:
+    description: Optional comma-separated IPv4 addresses to flag, such as "171.25.193.25, 8.8.8.8". Matches are reported even when nothing changed.
+    required: false
+    default: ''
+  state_file:
+    description: JSON file storing seen exit node snapshots so later runs report only new or removed nodes. Leave empty to report every returned node as new.
+    required: false
+    default: tor-exit-nodes-state.json
+  output_path:
+    description: File path for the JSON array of changed exit node rows.
+    required: false
+    default: tor-exit-nodes.json
+outputs:
+  count:
+    description: Number of new or removed exit node rows returned.
+    value: ${{ steps.run.outputs.count }}
+  new_count:
+    description: Number of exit nodes seen for the first time.
+    value: ${{ steps.run.outputs.new_count }}
+  removed_count:
+    description: Number of exit nodes missing from a complete result.
+    value: ${{ steps.run.outputs.removed_count }}
+  watchlist_hit_count:
+    description: Number of watchlist IPs present in the current Actor result.
+    value: ${{ steps.run.outputs.watchlist_hit_count }}
+  digest:
+    description: Plain-text digest of changes and watchlist hits, ready for Slack or email.
+    value: ${{ steps.run.outputs.digest }}
+  output_path:
+    description: Path of the written JSON file.
+    value: ${{ steps.run.outputs.output_path }}
+runs:
+  using: composite
+  steps:
+    - id: run
+      shell: bash
+      env:
+        APIFY_TOKEN: ${{ inputs.apify_token }}
+        TOR_EXIT_MAX_RESULTS: ${{ inputs.max_results }}
+        TOR_EXIT_CIDR_FILTER: ${{ inputs.cidr_filter }}
+        TOR_EXIT_WATCH_IPS: ${{ inputs.watch_ips }}
+        TOR_EXIT_STATE_FILE: ${{ inputs.state_file }}
+      run: |
+        python3 "${{ github.action_path }}/scripts/run_tor_exit_nodes.py" \
+          --output "${{ inputs.output_path }}" \
+          --state-file "${{ inputs.state_file }}" \
+          --github-output "$GITHUB_OUTPUT"

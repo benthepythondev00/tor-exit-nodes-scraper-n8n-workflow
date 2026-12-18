@@ -1,0 +1,35 @@
+# Tor Exit Node Watch with n8n
+
+> Importable n8n workflow and GitHub Action that run the Tor Exit Nodes Scraper Apify Actor, keep a snapshot of IPv4 exit addresses from the Tor Project bulk exit list, report new, removed and watchlisted exits, and send a digest to Slack with optional Google Sheets rows.
+
+## Key facts
+
+- Workflow file: `workflows/tor-exit-node-watch.json`
+- Actor: https://apify.com/benthepythondev/tor-exit-nodes-scraper
+- Business: apify, publisher benthepythondev
+- Purpose: monitor new, removed and watchlisted Tor exit nodes by IPv4 address, with optional CIDR or prefix filters
+- Outputs: ip_address, source, scraped_at, change_type, watchlisted, first_seen, last_seen
+- Change detection: snapshot keyed by IPv4 address in n8n workflow static data (`torExitNodesSeen`) or a JSON state file for the GitHub Action; new and removed exits; removals only on complete results
+- Deliveries: Slack incoming webhook, Google Sheets append, or a JSON file from the GitHub Action
+- Credentials: one Apify API token in a Header Auth credential. No Tor Project key, database or LLM key.
+- Price: Apify pay-per-event billing on the Actor page. On 18 December 2026 the Store page listed the Actor from $2.40 per 1,000 results and Free plan events were $0.00005 per run start and $0.003 per saved row.
+- Data source: public Tor Project bulk exit list (`https://check.torproject.org/torbulkexitlist`), which listed 1,350 IPv4 addresses on 18 December 2026. The Actor caps `maxResults` at 1,000, so a complete run is not possible while the list is longer than 1,000. Removal alerts fire only when a run returns fewer rows than `maxResults`.
+- Terms: Tor Project site content is licensed under CC BY 4.0 unless noted (https://www.torproject.org/about/trademark/). Tor and the Tor logo are trademarks of The Tor Project. This package is not affiliated with or endorsed by The Tor Project.
+
+## Files
+
+- [README.md](https://github.com/benthepythondev00/tor-exit-nodes-scraper-n8n-workflow/blob/main/README.md): setup, inputs, outputs, cost and FAQ
+- [tor-exit-node-watch.json](https://github.com/benthepythondev00/tor-exit-nodes-scraper-n8n-workflow/blob/main/workflows/tor-exit-node-watch.json): importable n8n workflow
+- [action.yml](https://github.com/benthepythondev00/tor-exit-nodes-scraper-n8n-workflow/blob/main/action.yml): composite GitHub Action
+- [run_tor_exit_nodes.py](https://github.com/benthepythondev00/tor-exit-nodes-scraper-n8n-workflow/blob/main/scripts/run_tor_exit_nodes.py): standard-library Python runner
+- [real-run.json](https://github.com/benthepythondev00/tor-exit-nodes-scraper-n8n-workflow/blob/main/examples/real-run.json): five real rows from the live Actor run on 18 December 2026
+
+## Links
+
+- Tor Exit Nodes Scraper Actor: https://apify.com/benthepythondev/tor-exit-nodes-scraper
+- Apify Actor runs API: https://docs.apify.com/api/v2/act-runs-post
+- n8n HTTP Request node: https://docs.n8n.io/integrations/builtin/core-nodes/n8n-nodes-base.httprequest/
+- Tor Project bulk exit list: https://check.torproject.org/torbulkexitlist
+- Tor Project copyright and trademark policy: https://www.torproject.org/about/trademark/
+- Tor Metrics data license: https://metrics.torproject.org/about.html
+- GitHub Action metadata syntax: https://docs.github.com/en/actions/sharing-automations/creating-actions/metadata-syntax-for-github-actions

@@ -1,0 +1,27 @@
+[
+  {
+    "ip_address": "171.25.193.25",
+    "source": "Tor Project Exit List",
+    "scraped_at": "2026-12-18T04:12:58.933640+00:00"
+  },
+  {
+    "ip_address": "80.67.167.81",
+    "source": "Tor Project Exit List",
+    "scraped_at": "2026-12-18T04:12:58.933663+00:00"
+  },
+  {
+    "ip_address": "109.70.100.4",
+    "source": "Tor Project Exit List",
+    "scraped_at": "2026-12-18T04:12:58.933667+00:00"
+  },
+  {
+    "ip_address": "192.42.116.99",
+    "source": "Tor Project Exit List",
+    "scraped_at": "2026-12-18T04:12:58.933671+00:00"
+  },
+  {
+    "ip_address": "192.42.116.44",
+    "source": "Tor Project Exit List",
+    "scraped_at": "2026-12-18T04:12:58.933675+00:00"
+  }
+]

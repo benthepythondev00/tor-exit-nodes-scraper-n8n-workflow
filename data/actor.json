@@ -1,0 +1,36 @@
+{
+  "actor": "benthepythondev/tor-exit-nodes-scraper",
+  "actor_id": "4PKWnQDGJsia8khir",
+  "name": "tor-exit-nodes-scraper",
+  "title": "Tor Exit Nodes Scraper",
+  "description": "Collect Tor Project Exit List records and export ip address, source, scraped at as structured JSON, CSV or Excel data.",
+  "categories": [
+    "DEVELOPER_TOOLS",
+    "BUSINESS",
+    "AUTOMATION"
+  ],
+  "store_url": "https://apify.com/benthepythondev/tor-exit-nodes-scraper",
+  "markdown_url": "https://apify.com/benthepythondev/tor-exit-nodes-scraper.md",
+  "mcp_url": "https://mcp.apify.com/?tools=benthepythondev/tor-exit-nodes-scraper",
+  "pricing_events": [
+    {
+      "event": "apify-actor-start",
+      "price_usd": 5e-05,
+      "title": "Actor Start",
+      "is_one_time": true
+    },
+    {
+      "event": "apify-default-dataset-item",
+      "price_usd": 0.003,
+      "title": "result",
+      "is_one_time": false
+    }
+  ],
+  "upcoming_pricing": null,
+  "stats": {
+    "total_runs": 125,
+    "total_users": 2,
+    "monthly_users": 1
+  },
+  "generated_from": "https://api.apify.com/v2/acts/benthepythondev~tor-exit-nodes-scraper"
+}

@@ -1,0 +1,301 @@
+{
+  "name": "Watch Tor exit nodes with Slack and Google Sheets",
+  "nodes": [
+    {
+      "name": "Start here",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -700,
+        -320
+      ],
+      "parameters": {
+        "width": 520,
+        "height": 420,
+        "content": "## Daily Tor exit node watch\n\nRuns the [Tor Exit Nodes Scraper](https://apify.com/benthepythondev/tor-exit-nodes-scraper) Actor on a schedule, compares returned IPv4 addresses with the previous snapshot, and sends new, removed or watchlisted exits to Slack plus Google Sheets rows.\n\n**Who it is for:** security operations, threat intelligence, fraud and risk teams that block or review Tor exit traffic.\n\n**How it works:** set your row cap and optional CIDR filter or watchlist below, attach an Apify token, run once to seed the snapshot, then activate the schedule. The snapshot lives in n8n workflow static data, so no database is needed.\n\n**Requirements:** an Apify API token in a Header Auth credential named `Authorization: Bearer YOUR_APIFY_TOKEN`. Replace the Slack webhook and Google Sheet placeholders before activating.\n\nCosts come from Apify pay-per-event pricing on the Actor page. On 18 December 2026 the Store page listed the Actor from $2.40 per 1,000 results; Free plan events were $0.00005 per run start and $0.003 per saved row. A 100-row run costs about $0.30 plus the start event. The Tor Project list had 1,350 addresses that day and the Actor caps rows at 1,000, so removal alerts only fire when a run returns fewer rows than `maxResults`."
+      }
+    },
+    {
+      "name": "Configure watch",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        -130,
+        -290
+      ],
+      "parameters": {
+        "width": 350,
+        "height": 240,
+        "content": "### 1. Configure watch\nEdit **Set watch settings**. `maxResults` caps returned rows from 1 to 1000 (default 100). `cidrFilter` is an optional comma-separated IPv4 CIDR or prefix filter such as `185.220.101.0/24, 171.25.193.` applied locally after the Actor returns. `watchIps` is an optional comma-separated IPv4 list to flag on every run. Leave filters empty to keep every returned exit."
+      }
+    },
+    {
+      "name": "Daily schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [
+        -440,
+        0
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Set watch settings",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -180,
+        0
+      ],
+      "parameters": {
+        "mode": "manual",
+        "duplicateItem": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "torexit0001",
+              "name": "maxResults",
+              "value": 100,
+              "type": "number"
+            },
+            {
+              "id": "torexit0002",
+              "name": "cidrFilter",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "torexit0003",
+              "name": "watchIps",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "torexit0004",
+              "name": "slackWebhookUrl",
+              "value": "https://hooks.slack.com/services/REPLACE/WITH/YOUR/WEBHOOK",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Authorize Apify",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        100,
+        -290
+      ],
+      "parameters": {
+        "width": 340,
+        "height": 190,
+        "content": "### 2. Authorize Apify\nCreate an **HTTP Request** credential of type **Header Auth** with header name `Authorization` and value `Bearer YOUR_APIFY_TOKEN`. Select it on **Run Tor Exit Nodes Scraper**. Never paste a token into the JSON export."
+      }
+    },
+    {
+      "name": "Run Tor Exit Nodes Scraper",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        80,
+        0
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/benthepythondev~tor-exit-nodes-scraper/run-sync-get-dataset-items",
+        "authentication": "genericCredentialType",
+        "genericAuthType": "httpHeaderAuth",
+        "sendBody": true,
+        "contentType": "raw",
+        "rawContentType": "application/json",
+        "body": "={{ JSON.stringify({ maxResults: Math.max(1, Math.min(1000, Math.trunc(Number($json.maxResults) || 100))) }) }}",
+        "options": {
+          "timeout": 300000
+        }
+      }
+    },
+    {
+      "name": "Detect exit changes",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        340,
+        -290
+      ],
+      "parameters": {
+        "width": 380,
+        "height": 240,
+        "content": "### 3. Detect exit changes\nThe Code node drops the Actor `no_results` marker and malformed rows, applies `cidrFilter`, and compares returned IPv4 addresses with the snapshot in workflow static data. First run reports every returned row as new. Later runs report new and removed exits, and always report `watchIps` matches. Removed rows are only reported when the run returned more than 0 and fewer than `maxResults` rows, so capped or empty results do not look like drops. Filtered rows stay in the snapshot. If nothing changed and no watchlist IP matched, it returns no items and Slack and Sheets are skipped."
+      }
+    },
+    {
+      "name": "Compare exit node snapshot",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        340,
+        0
+      ],
+      "parameters": {
+        "jsCode": "const settings = $('Set watch settings').first().json;\nconst input = $input.all().map((item) => item.json);\nconst rows = [];\nfor (const entry of input) {\n  if (Array.isArray(entry)) {\n    for (const row of entry) rows.push(row);\n  } else if (entry && Array.isArray(entry.items)) {\n    for (const row of entry.items) rows.push(row);\n  } else if (entry && Array.isArray(entry.data)) {\n    for (const row of entry.data) rows.push(row);\n  } else if (entry && typeof entry === 'object') {\n    rows.push(entry);\n  }\n}\nconst clean = (value) => value === null || value === undefined ? '' : String(value).trim();\nconst isIPv4 = (value) => {\n  const text = clean(value);\n  const parts = text.split('.');\n  if (parts.length !== 4) return false;\n  return parts.every((part) => /^\\d{1,3}$/.test(part) && String(Number(part)) === part && Number(part) <= 255);\n};\nconst ipToInt = (ip) => ip.split('.').reduce((acc, part) => ((acc << 8) + Number(part)) >>> 0, 0);\nconst parseCidr = (raw) => {\n  const value = clean(raw).toLowerCase();\n  if (!value) return null;\n  if (value.endsWith('.')) {\n    const parts = value.slice(0, -1).split('.');\n    if (!parts.length || parts.length > 3 || !parts.every((part) => /^\\d{1,3}$/.test(part) && String(Number(part)) === part && Number(part) <= 255)) {\n      throw new Error(`cidrFilter entry is not a valid IPv4 CIDR or prefix: ${value}`);\n    }\n    return { prefix: value };\n  }\n  const slash = value.indexOf('/');\n  if (slash !== -1) {\n    const base = value.slice(0, slash);\n    const bits = value.slice(slash + 1);\n    if (!isIPv4(base) || !/^\\d{1,2}$/.test(bits) || Number(bits) > 32) {\n      throw new Error(`cidrFilter entry is not a valid IPv4 CIDR or prefix: ${value}`);\n    }\n    const n = Number(bits);\n    const mask = n === 0 ? 0 : (0xffffffff << (32 - n)) >>> 0;\n    return { base: (ipToInt(base) & mask) >>> 0, mask };\n  }\n  if (!isIPv4(value)) {\n    throw new Error(`cidrFilter entry is not a valid IPv4 CIDR or prefix: ${value}`);\n  }\n  return { base: ipToInt(value), mask: 0xffffffff };\n};\nconst parseList = (value) => String(value || '').split(',').map((part) => part.trim().toLowerCase()).filter(Boolean);\nconst cidrEntries = [];\nconst seenCidr = new Set();\nfor (const token of parseList(settings.cidrFilter)) {\n  if (seenCidr.has(token)) continue;\n  if (cidrEntries.length >= 50) throw new Error('cidrFilter accepts at most 50 entries per run');\n  cidrEntries.push(parseCidr(token));\n  seenCidr.add(token);\n}\nconst watchSet = new Set();\nfor (const token of parseList(settings.watchIps)) {\n  if (!isIPv4(token)) throw new Error(`watchIps entry is not a valid IPv4 address: ${token}`);\n  if (watchSet.size >= 50 && !watchSet.has(token)) throw new Error('watchIps accepts at most 50 entries per run');\n  watchSet.add(token);\n}\nconst rawMax = Number(settings.maxResults);\nconst maxResults = Math.max(1, Math.min(1000, Number.isFinite(rawMax) && rawMax > 0 ? Math.trunc(rawMax) : 100));\nconst normalize = (raw) => ({\n  ip_address: clean(raw.ip_address).toLowerCase(),\n  source: clean(raw.source) || 'Tor Project Exit List',\n  scraped_at: clean(raw.scraped_at),\n});\nconst validRaw = [];\nconst seenRaw = new Set();\nfor (const raw of rows) {\n  if (!raw || typeof raw !== 'object' || raw.status === 'no_results') continue;\n  const row = normalize(raw);\n  if (!isIPv4(row.ip_address) || seenRaw.has(row.ip_address)) continue;\n  seenRaw.add(row.ip_address);\n  validRaw.push(row);\n}\nconst rawCount = validRaw.length;\nconst rawIds = new Set(validRaw.map((row) => row.ip_address));\nconst matchesCidr = (ip) => {\n  if (!cidrEntries.length) return true;\n  const value = ipToInt(ip);\n  return cidrEntries.some((entry) => {\n    if (entry.prefix) return ip.startsWith(entry.prefix);\n    return ((value & entry.mask) >>> 0) === entry.base;\n  });\n};\nconst candidates = validRaw.filter((row) => matchesCidr(row.ip_address));\nconst watchlistHits = validRaw.filter((row) => watchSet.has(row.ip_address)).map((row) => row.ip_address);\nif (!candidates.length && !watchlistHits.length) return [];\nconst staticData = $getWorkflowStaticData('global');\nconst previous = staticData.torExitNodesSeen && typeof staticData.torExitNodesSeen === 'object' && !Array.isArray(staticData.torExitNodesSeen) ? staticData.torExitNodesSeen : {};\nconst nextState = { ...previous };\nconst changes = [];\nfor (const row of candidates) {\n  const ip = row.ip_address;\n  const prev = previous[ip];\n  const scraped = clean(row.scraped_at);\n  const watchlisted = watchSet.has(ip);\n  if (!prev || typeof prev !== 'object') {\n    changes.push({ ...row, change_type: 'new', watchlisted, first_seen: scraped, last_seen: scraped });\n    nextState[ip] = { ...row, watchlisted, first_seen: scraped, last_seen: scraped };\n    continue;\n  }\n  const firstSeen = clean(prev.first_seen) || scraped;\n  nextState[ip] = { ...row, watchlisted, first_seen: firstSeen, last_seen: scraped };\n}\nconst completeSnapshot = rawCount > 0 && rawCount < maxResults;\nif (completeSnapshot) {\n  for (const key of Object.keys(previous)) {\n    if (rawIds.has(key)) continue;\n    const prev = previous[key];\n    if (!prev || typeof prev !== 'object') continue;\n    changes.push({\n      ip_address: key,\n      source: clean(prev.source) || 'Tor Project Exit List',\n      scraped_at: clean(prev.scraped_at),\n      change_type: 'removed',\n      watchlisted: watchSet.has(key),\n      first_seen: clean(prev.first_seen),\n      last_seen: clean(prev.last_seen),\n    });\n    delete nextState[key];\n  }\n}\nstaticData.torExitNodesSeen = nextState;\nif (!changes.length && !watchlistHits.length) return [];\nconst order = { new: 0, removed: 1 };\nchanges.sort((a, b) => (order[a.change_type] - order[b.change_type]) || (ipToInt(a.ip_address) - ipToInt(b.ip_address)));\nconst counts = { new: 0, removed: 0 };\nfor (const change of changes) {\n  if (change.change_type in counts) counts[change.change_type] += 1;\n}\nconst sortedHits = [...watchlistHits].sort((a, b) => ipToInt(a) - ipToInt(b));\nlet subject;\nif (changes.length) {\n  const parts = [];\n  if (counts.new) parts.push(`${counts.new} new`);\n  if (counts.removed) parts.push(`${counts.removed} removed`);\n  subject = `Tor exit node update: ${parts.join(', ')}`;\n} else if (sortedHits.length) {\n  subject = `Tor exit node watchlist hit: ${sortedHits.length} active`;\n} else {\n  subject = 'Tor exit nodes: 0 changes';\n}\nconst blocks = [];\nchanges.forEach((change, index) => {\n  const lines = [`${index + 1}. ${change.ip_address} (${change.change_type})`];\n  lines.push(`source ${change.source || 'Tor Project Exit List'} | first seen ${change.first_seen || '(unknown)'} | last seen ${change.last_seen || '(unknown)'}`);\n  if (change.watchlisted) lines.push('WATCHLIST HIT');\n  blocks.push(lines.join('\\n'));\n});\nif (sortedHits.length) blocks.push(`Watchlist hits (${sortedHits.length}): ${sortedHits.join(', ')}`);\nconst digest = `${subject}\\n\\n${blocks.join('\\n\\n')}\\n\\nPowered by https://apify.com/benthepythondev/tor-exit-nodes-scraper`;\nreturn [{\n  json: {\n    subject,\n    digest,\n    count: changes.length,\n    new_count: counts.new,\n    removed_count: counts.removed,\n    watchlist_hit_count: sortedHits.length,\n    watchlist_hits: sortedHits,\n    changes,\n    maxResults,\n    capped: rawCount >= maxResults,\n    slackWebhookUrl: settings.slackWebhookUrl,\n  },\n}];\n"
+      }
+    },
+    {
+      "name": "Send Slack digest",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [
+        660,
+        -120
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $json.slackWebhookUrl }}",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "={\n  \"text\": {{ JSON.stringify($json.subject + '\\n\\n' + $json.digest) }}\n}",
+        "options": {
+          "timeout": 15000
+        }
+      }
+    },
+    {
+      "name": "Split exit rows",
+      "type": "n8n-nodes-base.splitOut",
+      "typeVersion": 1,
+      "position": [
+        660,
+        120
+      ],
+      "parameters": {
+        "fieldToSplitOut": "changes",
+        "options": {}
+      }
+    },
+    {
+      "name": "Append to Google Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        940,
+        120
+      ],
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "REPLACE_GOOGLE_SHEET_ID"
+        },
+        "sheetName": {
+          "__rl": true,
+          "mode": "name",
+          "value": "Tor Exit Nodes"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {}
+        },
+        "options": {}
+      }
+    },
+    {
+      "name": "Deliver the digest",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        620,
+        250
+      ],
+      "parameters": {
+        "width": 360,
+        "height": 200,
+        "content": "### 4. Deliver the digest\nSlack receives the subject and plain-text digest. Google Sheets appends one row per change with `ip_address`, `source`, `scraped_at`, `change_type`, `watchlisted`, `first_seen` and `last_seen`. Replace both placeholders or disable a destination node you do not need."
+      }
+    }
+  ],
+  "connections": {
+    "Daily schedule": {
+      "main": [
+        [
+          {
+            "node": "Set watch settings",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set watch settings": {
+      "main": [
+        [
+          {
+            "node": "Run Tor Exit Nodes Scraper",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Run Tor Exit Nodes Scraper": {
+      "main": [
+        [
+          {
+            "node": "Compare exit node snapshot",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compare exit node snapshot": {
+      "main": [
+        [
+          {
+            "node": "Send Slack digest",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Split exit rows",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Split exit rows": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "versionId": "tor-exit-node-watch-v1",
+  "meta": {
+    "templateCredsSetupCompleted": false
+  },
+  "tags": []
+}
